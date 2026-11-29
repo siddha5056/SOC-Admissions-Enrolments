@@ -452,7 +452,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SEED = [{
   id: "parth",
   name: "Parth Nair",
-  role: "Admissions & Enrolment Manager",
+  role: "Head of Admissions and Enrolments",
   rota: "Mon,Tue,Wed,Thu,Fri",
   sort: 1,
   active: true,
@@ -540,12 +540,15 @@ const SEED = [{
   intro: "",
   photo: ""
 }];
-const TEAM_GROUPS = [["Admissions & PFF",[["parth","Parth Nair"],["timothy","Timothy Grey"],["faisal","Faisal Mustafa"],["fareena","Fareena Sami"],["azadeh","Azadeh"],["lorie","Oana Hirtopanu"],["nila","Nila"],["stella","Stella (Hui-Jung Lai)","Admissions Officer"],["khaleal","Khaleal Willis","Admissions Officer"],["sahib","Sahib Athwal","Admissions Administrator"]]],["Recruitment",[["pranav","Pranav Nair","Recruitment and Procurement Lead"],["manisha","Manisha","Sales Manager"],["laxmi","Laxmi","Sales Associate"],["beenish","Beenish Yasmeen","Assistant Sales Associate"],["georgiana","Georgiana Enche","Sales Associate"],["destiny","Destiny-Jade Campbell","Sales Associate"]]],["Student Finance & Enrolments",[["omar","Omar Hanifa"],["amal","Amal Mathew","Student Finance & Enrolments"],["inderveer","Inderveer"]]]];
+const TEAM_GROUPS = [["Admissions & PFF",[["parth","Parth Nair"],["timothy","Timothy Grey"],["faisal","Faisal Mustafa"],["fareena","Fareena Sami"],["azadeh","Azadeh"],["rajveer","Rajveer Aujla","Admissions Administrator"],["lorie","Oana Hirtopanu"],["nila","Nila"],["stella","Stella (Hui-Jung Lai)","Admissions Officer"],["khaleal","Khaleal Willis","Admissions Officer"],["sahib","Sahib Athwal","Admissions Administrator"]]],["Recruitment",[["pranav","Pranav Nair","Recruitment and Procurement Lead"],["manisha","Manisha","Sales Manager"],["laxmi","Laxmi","Sales Associate"],["beenish","Beenish Yasmeen","Assistant Sales Associate"],["georgiana","Georgiana Enche","Sales Associate"],["destiny","Destiny-Jade Campbell","Sales Associate"]]],["Student Finance & Enrolments",[["omar","Omar Hanifa"],["amal","Amal Mathew","Student Finance & Enrolments"],["inderveer","Inderveer"]]]];
 const nameKey = n => String(n||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const matchesMember = (p,m) => p.id===m[0] || nameKey(p.name)===nameKey(m[1]) || (m[0]==="stella" && /stella|hui.*jung.*lai/i.test(p.name));
 const teamOf = p => TEAM_GROUPS.find(g=>g[1].some(m=>matchesMember(p,m)))?.[0] || "Other staff";
-const attendanceOnly = p => matchesMember(p,TEAM_GROUPS[0][1][0]);
-const PFF_PRESETS = ["Hamdi", "Sabina", "Jeff", "Sabrina", "Nila"];
+const attendanceOnly = p => false;
+const admissionsMember = p => !!p && TEAM_GROUPS[0][1].some(m=>matchesMember(p,m));
+const interviewEligible = p => admissionsMember(p) && !/manager|director|head of/i.test(p.role);
+const PFF_PRESETS = ["Sabina", "Sabrina", "Nila"];
+const pffAllowed = (name,staff) => {const key=nameKey(name); if(!key || /hamdi|jeff|nikalas/.test(key)) return false; return PFF_PRESETS.some(n=>nameKey(n)===key) || staff.some(p=>p.active && admissionsMember(p) && nameKey(p.name)===key);};
 const toKey = d => d.toISOString().slice(0, 10);
 const weekdayOf = d => DAYS[(d.getDay() + 6) % 7];
 const prettyDate = d => d.toLocaleDateString(undefined, {
@@ -1040,7 +1043,7 @@ function App() {
             }
           }
         }
-        if (!cancelled) setStaff(rows);
+        if (!cancelled) setStaff(rows.map(p=>matchesMember(p,TEAM_GROUPS[0][1][0])?{...p,role:"Head of Admissions and Enrolments"}:p));
       } catch (e) {
         if (!cancelled) {
           setSErr(String(e.message || e));
@@ -1474,6 +1477,7 @@ function HomeView({
     guard(BACKEND.removeWorking(dateKey, id));
   };
   const addInterviewer = p => {
+    if (!interviewEligible(p)) return;
     const id = uid();
     setInterviews([...interviews, {
       id,
@@ -1495,6 +1499,7 @@ function HomeView({
     guard(BACKEND.removeInterview(dateKey, id));
   };
   const addPff = name => {
+    if (!pffAllowed(name,staff)) return;
     const id = uid();
     setPff([...pff, {
       id,
@@ -1525,7 +1530,7 @@ function HomeView({
     exp: useCountUp(roster.length),
     off: useCountUp(offListArr.length)
   };
-  const eligible = activeStaff.filter(p => !/manager|director/i.test(p.role));
+  const eligible = activeStaff.filter(interviewEligible);
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "reveal mb-5 flex items-center justify-center gap-2"
   }, /*#__PURE__*/React.createElement("button", {
@@ -1711,13 +1716,13 @@ function HomeView({
     onRemove: () => removeWorking(p.id)
   })))); })), /*#__PURE__*/React.createElement(InterviewsCard, {
     eligible: eligible,
-    rows: interviews,
+    rows: interviews.filter(r=>eligible.some(p=>p.id===r.personId)),
     onAdd: addInterviewer,
     onTime: setInterviewTime,
     onRemove: removeInterviewer
   }), /*#__PURE__*/React.createElement(PffCard, {
-    presets: PFF_PRESETS,
-    rows: pff,
+    presets: [...new Set([...PFF_PRESETS,...activeStaff.filter(admissionsMember).map(p=>p.name)])].filter(n=>pffAllowed(n,staff)),
+    rows: pff.filter(r=>pffAllowed(r.name,staff)),
     onAdd: addPff,
     onSignIn: pffSignIn,
     onRemove: removePff
@@ -2712,8 +2717,8 @@ function PffCard({
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const addTyped = () => {
-    if (!typed.trim()) return;
-    onAdd(typed);
+    if (!typed.trim() || !presets.some(n=>nameKey(n)===nameKey(typed))) return;
+    onAdd(presets.find(n=>nameKey(n)===nameKey(typed)));
     setTyped("");
     setOpen(false);
   };
@@ -2742,7 +2747,7 @@ function PffCard({
     style: {
       color: C.ink2
     }
-  }, "Add from the list, or type any name:"), /*#__PURE__*/React.createElement("div", {
+  }, "Select an eligible PFF staff member:"), /*#__PURE__*/React.createElement("div", {
     className: "mb-2 flex flex-wrap gap-1.5"
   }, presets.map(n => /*#__PURE__*/React.createElement("button", {
     key: n,
@@ -2757,7 +2762,7 @@ function PffCard({
     value: typed,
     onChange: e => setTyped(e.target.value),
     onKeyDown: e => e.key === "Enter" && addTyped(),
-    placeholder: "Type a name…",
+    placeholder: "Type an eligible name…",
     className: "min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none",
     style: INP
   }), /*#__PURE__*/React.createElement("button", {
