@@ -1740,6 +1740,7 @@ function ReportView({
   const [loading, setLoading] = useState(true);
   const [week, setWeek] = useState({});
   const [err, setErr] = useState("");
+  const [report,setReport]=useState(""); const [reportBusy,setReportBusy]=useState(false); const [reportError,setReportError]=useState(""); const [pinOpen,setPinOpen]=useState(false); const [pin,setPin]=useState("");
   const monday = useMemo(() => mondayOf(new Date()), []);
   const weekDates = useMemo(() => Array.from({
     length: 7
@@ -1808,6 +1809,8 @@ function ReportView({
     late: 0
   });
   const rangeLabel = `${shortDate(weekDates[0])} – ${shortDate(weekDates[6])} ${weekDates[6].getFullYear()}`;
+  const generate=async()=>{setReportBusy(true);setReportError("");setReport("");try{const data=staff.map(person=>({name:person.name,department:teamOf(person),role:person.role,days:weekDates.map(d=>({date:toKey(d),activities:(week[toKey(d)]?.records?.[person.id]?.activities||[]).map(a=>a.text)}))}));const r=await fetch("/api/generate-report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,week:rangeLabel,staff:data})});const j=await r.json();if(!r.ok)throw Error(j.error||"Generation failed");setReport(j.report);setPinOpen(false);}catch(e){setReportError(e.message);}finally{setReportBusy(false);setPin("");}};
+  const download=()=>{const url=URL.createObjectURL(new Blob([report],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="SOC-weekly-report-"+toKey(monday)+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionHead, {
     kicker: "Reports",
     title: "Weekly Staffing Report",
@@ -1815,7 +1818,7 @@ function ReportView({
       size: 20
     }),
     sub: `${rangeLabel} · standard start ${DAY_START}`
-  }), err && /*#__PURE__*/React.createElement(Banner, {
+  }), React.createElement("section",{className:"rounded-2xl border p-4 mb-6",style:SUR},React.createElement("button",{className:"btn-lime rounded-lg px-4 py-3 font-bold",disabled:loading||!!err||reportBusy,onClick:()=>{setPinOpen(true);setReportError("");}},"Generate Report"),pinOpen&&React.createElement("form",{className:"mt-3 flex flex-wrap gap-2",onSubmit:e=>{e.preventDefault();generate();}},React.createElement("label",{htmlFor:"report-pin",className:"w-full text-sm font-bold"},"Enter PIN"),React.createElement("input",{id:"report-pin",type:"password",inputMode:"numeric",value:pin,onChange:e=>setPin(e.target.value),required:true,className:"rounded-lg border px-3 py-2",style:INP}),React.createElement("button",{type:"submit",disabled:reportBusy,className:"btn-lime rounded-lg px-4 py-2 font-bold"},reportBusy?"Generating…":"Generate"),React.createElement("button",{type:"button",disabled:reportBusy,onClick:()=>{setPinOpen(false);setPin("");},className:"px-3"},"Cancel")),reportError&&React.createElement("p",{role:"alert",className:"mt-3 text-sm",style:{color:"#be123c"}},reportError),report&&React.createElement("div",{className:"mt-4"},React.createElement("button",{className:"btn-lime rounded-lg px-4 py-3 font-bold",onClick:download},"Download Report"),React.createElement("pre",{className:"mt-4 rounded-lg p-4 text-sm",style:{whiteSpace:"pre-wrap",overflowWrap:"anywhere",background:"#fff"}},report))), err && /*#__PURE__*/React.createElement(Banner, {
     tone: "error"
   }, "Couldn't load the week: ", err), /*#__PURE__*/React.createElement("section", {
     className: "reveal mb-6 grid grid-cols-3 gap-3"
