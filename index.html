@@ -449,7 +449,7 @@ const INP = {
   color: C.ink1
 };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const SEED = [{
+const SEED = [{id:"harry",name:"Harry Athwal",role:"Director - Admissions & Recruitment",rota:"Mon,Tue,Wed,Thu,Fri",sort:0,active:true,intro:"",photo:""}, {
   id: "parth",
   name: "Parth Nair",
   role: "Head of Admissions and Enrolments",
@@ -540,15 +540,16 @@ const SEED = [{
   intro: "",
   photo: ""
 }];
-const TEAM_GROUPS = [["Admissions & PFF",[["parth","Parth Nair"],["timothy","Timothy Grey"],["faisal","Faisal Mustafa"],["fareena","Fareena Sami"],["azadeh","Azadeh"],["rajveer","Rajveer Aujla","Admissions Administrator"],["lorie","Oana Hirtopanu"],["nila","Nila"],["stella","Stella (Hui-Jung Lai)","Admissions Officer"],["khaleal","Khaleal Willis","Admissions Officer"],["sahib","Sahib Athwal","Admissions Administrator"]]],["Recruitment",[["pranav","Pranav Nair","Recruitment and Procurement Lead"],["manisha","Manisha","Sales Manager"],["laxmi","Laxmi","Sales Associate"],["beenish","Beenish Yasmeen","Assistant Sales Associate"],["georgiana","Georgiana Enche","Sales Associate"],["destiny","Destiny-Jade Campbell","Sales Associate"]]],["Student Finance & Enrolments",[["omar","Omar Hanifa"],["amal","Amal Mathew","Student Finance & Enrolments"],["inderveer","Inderveer"]]]];
+const TEAM_GROUPS = [["Admissions & PFF",[["harry","Harry Athwal","Director - Admissions & Recruitment"],["parth","Parth Nair"],["timothy","Timothy Grey"],["faisal","Faisal Mustafa"],["fareena","Fareena Sami"],["azadeh","Azadeh"],["rajveer","Rajveer Aujla","Admissions Administrator"],["lorie","Oana Hirtopanu"],["nila","Nila"],["stella","Stella (Hui-Jung Lai)","Admissions Officer"],["khaleal","Khaleal Willis","Admissions Officer"],["sahib","Sahib Athwal","Admissions Administrator"]]],["Recruitment",[["pranav","Pranav Nair","Recruitment and Procurement Lead"],["manisha","Manisha","Sales Manager"],["laxmi","Laxmi","Sales Associate"],["beenish","Beenish Yasmeen","Assistant Sales Associate"],["georgiana","Georgiana Enche","Sales Associate"],["destiny","Destiny-Jade Campbell","Sales Associate"]]],["Student Finance & Enrolments",[["omar","Omar Hanifa"],["amal","Amal Mathew","Student Finance & Enrolments"],["inderveer","Inderveer"]]]];
 const nameKey = n => String(n||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const matchesMember = (p,m) => p.id===m[0] || nameKey(p.name)===nameKey(m[1]) || (m[0]==="stella" && /stella|hui.*jung.*lai/i.test(p.name));
 const teamOf = p => TEAM_GROUPS.find(g=>g[1].some(m=>matchesMember(p,m)))?.[0] || "Other staff";
-const attendanceOnly = p => false;
+const isHarry = p => !!p && matchesMember(p,["harry","Harry Athwal"]);
+const attendanceOnly = p => isHarry(p);
 const admissionsMember = p => !!p && TEAM_GROUPS[0][1].some(m=>matchesMember(p,m));
 const interviewEligible = p => admissionsMember(p) && !/manager|director|head of/i.test(p.role);
 const PFF_PRESETS = ["Sabina", "Sabrina", "Nila"];
-const pffAllowed = (name,staff) => {const key=nameKey(name); if(!key || /hamdi|jeff|nikalas/.test(key)) return false; return PFF_PRESETS.some(n=>nameKey(n)===key) || staff.some(p=>p.active && admissionsMember(p) && nameKey(p.name)===key);};
+const pffAllowed = (name,staff) => {const key=nameKey(name); if(!key || /hamdi|jeff|nikalas/.test(key)) return false; return PFF_PRESETS.some(n=>nameKey(n)===key) || staff.some(p=>p.active && admissionsMember(p) && !isHarry(p) && nameKey(p.name)===key);};
 const toKey = d => d.toISOString().slice(0, 10);
 const weekdayOf = d => DAYS[(d.getDay() + 6) % 7];
 const prettyDate = d => d.toLocaleDateString(undefined, {
@@ -1043,7 +1044,7 @@ function App() {
             }
           }
         }
-        if (!cancelled) setStaff(rows.map(p=>matchesMember(p,TEAM_GROUPS[0][1][0])?{...p,role:"Head of Admissions and Enrolments"}:p));
+        if (!cancelled) setStaff(rows.map(p=>isHarry(p)?{...p,role:"Director - Admissions & Recruitment",rota:["Mon","Tue","Wed","Thu","Fri"],sort:0}:matchesMember(p,["parth","Parth Nair"])?{...p,role:"Head of Admissions and Enrolments"}:p));
       } catch (e) {
         if (!cancelled) {
           setSErr(String(e.message || e));
@@ -1398,7 +1399,7 @@ function HomeView({
     kind: "leave"
   }))];
   const filtered = roster.filter(p => p.name.toLowerCase().includes(query.toLowerCase()));
-  const inCount = roster.filter(p => records[p.id]?.inAt).length;
+  const inCount = roster.filter(p => records[p.id]?.inAt || isHarry(p)).length;
   const addInCandidates = activeStaff.filter(p => !rosteredIds.includes(p.id) && !offOver.includes(p.id) && !extra.includes(p.id));
   const signIn = p => {
     if (records[p.id]?.inAt) return;
@@ -1704,9 +1705,9 @@ function HomeView({
       border: `1px solid ${C.line}`
     }
   })) : [...TEAM_GROUPS.map(g=>g[0]),"Other staff"].map(team => {
-    const people=filtered.filter(p=>teamOf(p)===team);
+    const people=filtered.filter(p=>teamOf(p)===team).sort((a,b)=>Number(isHarry(b))-Number(isHarry(a)));
     if(team==="Other staff" && !people.length) return null;
-    return React.createElement("section",{key:team,className:"staff-department mb-5 overflow-hidden rounded-2xl border",style:{background:"#fff",borderColor:C.line}},React.createElement("div",{className:"flex items-center justify-between gap-3 px-5 py-4",style:{background:C.tealDeep,color:"#fff"}},React.createElement("h2",{className:"text-lg font-bold"},({"Admissions & PFF":"Admissions and Enrolments","Recruitment":"Recruitment and Procurement","Student Finance & Enrolments":"Student Finance"})[team]||team),React.createElement("span",{className:"text-xs font-medium"},people.length+" scheduled · "+people.filter(p=>records[p.id]?.inAt).length+" signed in")),React.createElement("div",{className:"staff-member-grid"},people.length===0?React.createElement("p",{className:"col-span-full text-sm",style:{color:C.ink2}},"No staff scheduled today"):people.map((p,i)=>React.createElement(PersonCard,{
+    return React.createElement("section",{key:team,className:"staff-department mb-5 overflow-hidden rounded-2xl border",style:{background:"#fff",borderColor:C.line}},React.createElement("div",{className:"flex items-center justify-between gap-3 px-5 py-4",style:{background:C.tealDeep,color:"#fff"}},React.createElement("h2",{className:"text-lg font-bold"},({"Admissions & PFF":"Admissions and Enrolments","Recruitment":"Recruitment and Procurement","Student Finance & Enrolments":"Student Finance"})[team]||team),React.createElement("span",{className:"text-xs font-medium"},people.length+" scheduled · "+people.filter(p=>records[p.id]?.inAt || isHarry(p)).length+" signed in")),React.createElement("div",{className:"staff-member-grid"},people.length===0?React.createElement("p",{className:"col-span-full text-sm",style:{color:C.ink2}},"No staff scheduled today"):people.map((p,i)=>React.createElement(PersonCard,{
     key: p.id,
     person: p,
     record: records[p.id],
@@ -2489,7 +2490,8 @@ function PersonCard({
   onAddActivity,
   onRemove
 }) {
-  const signedIn = !!record?.inAt,
+  const director = isHarry(person);
+  const signedIn = director || !!record?.inAt,
     signedOut = !!record?.outAt,
     activities = record?.activities || [];
   const [task, setTask] = useState("");
@@ -2559,7 +2561,7 @@ function PersonCard({
     }
   }, /*#__PURE__*/React.createElement(Clock, {
     size: 13
-  }), " ", record.inAt) : /*#__PURE__*/React.createElement("span", {
+  }), " ", director ? "Scheduled" : record.inAt) : /*#__PURE__*/React.createElement("span", {
     className: "text-xs font-medium",
     style: {
       color: "#e11d48"
@@ -2577,7 +2579,7 @@ function PersonCard({
     className: "mt-3 w-full rounded-lg border px-3 py-2 text-sm outline-none",
     style: INP
   }), /*#__PURE__*/React.createElement("div", {
-    className: "mt-2 flex gap-2"
+    className: "mt-2 flex gap-2", style: director ? {display:"none"} : undefined
   }, !signedIn ? /*#__PURE__*/React.createElement("button", {
     onClick: onSignIn,
     className: "btn-lime flex-1 rounded-lg px-4 py-2.5 text-sm font-bold"
