@@ -256,31 +256,31 @@ module.exports = async function handler(req, res) {
       // SIGN OUT
       // =========================================================
 
+      case 'signOut': {
+        const day = getDay(body.dk);
+        const record = day.records[body.id];
+        if (!record?.inAt || record.outAt) return res.status(400).json({error:'No open attendance record'});
+        record.outAt = body.outAt;
+        changed = true;
+        break;
+      }
+
       case 'editAttendance': {
-  const day = getDay(body.dk);
-
-  if (!body.id) {
-    return res.status(400).json({
-      error: 'Staff member is required'
-    });
-  }
-
-  const existing = day.records[body.id] || {
-    activities: []
-  };
-
-  day.records[body.id] = {
-    ...existing,
-    inAt: body.inAt || null,
-    outAt: body.outAt || null,
-    activities: existing.activities || [],
-    managerCorrected: true,
-    correctedAt: new Date().toISOString()
-  };
-
-  changed = true;
-  break;
-}
+        if (!process.env.ATTENDANCE_MANAGER_CODE || String(body.code) !== process.env.ATTENDANCE_MANAGER_CODE)
+          return res.status(403).json({error:'Invalid manager code'});
+        const valid = v => v === null || (typeof v === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v));
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.dk || '') || !body.id || !valid(body.inAt) || !valid(body.outAt) || (body.outAt && (!body.inAt || body.outAt < body.inAt)))
+          return res.status(400).json({error:'Invalid attendance date or times'});
+        const day = getDay(body.dk);
+        const existing = day.records[body.id] || {activities:[]};
+        const correctedAt = new Date().toISOString();
+        const record = {...existing, inAt:body.inAt, t:body.inAt, outAt:body.outAt, managerCorrected:true, correctedAt,
+          attendanceAudit:[...(existing.attendanceAudit || []), {inAt:existing.inAt || null,outAt:existing.outAt || null,correctedAt}]};
+        day.records[body.id] = record;
+        result = record;
+        changed = true;
+        break;
+      }
 
       // =========================================================
       // ACTIVITIES
