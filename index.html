@@ -978,6 +978,7 @@ const remoteApi = {
   removeWorking(dk,id){ return this.call('removeWorking',{dk,id}); },
   signIn(dk,id,inAt,t){ return this.call('signIn',{dk,id,inAt,t}); },
   signOut(dk,id,outAt){ return this.call('signOut',{dk,id,outAt}); },
+  editAttendance(dk,id,inAt,outAt,code){ return this.call('editAttendance',{dk,id,inAt,outAt,code}); },
   addActivity(dk,id,personId,note,at){ return this.call('addActivity',{dk,id,personId,note,at}); },
   addLeave(dk,id){ return this.call('addLeave',{dk,id}); },
   removeLeave(dk,id){ return this.call('removeLeave',{dk,id}); },
@@ -1429,6 +1430,29 @@ function HomeView({
     });
     guard(BACKEND.signOut(dateKey, p.id, outAt));
   };
+  const editAttendance = async p => {
+    const code = window.prompt("Enter manager code to edit attendance");
+    if (code === null) return;
+    const r = records[p.id] || {};
+    const normalize = v => {
+      if (!v) return "";
+      const m = String(v).match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+      if (!m) return "";
+      let h = Number(m[1]);
+      if (m[3]) h = h % 12 + (m[3].toUpperCase() === "PM" ? 12 : 0);
+      return String(h).padStart(2,"0")+":"+m[2];
+    };
+    const inAt = window.prompt("Sign-in time (24-hour HH:MM, blank to clear)", normalize(r.t || r.inAt));
+    if (inAt === null) return;
+    const outAt = window.prompt("Sign-out time (24-hour HH:MM, blank if not signed out)", normalize(r.outAt));
+    if (outAt === null) return;
+    if (!window.confirm("Save attendance correction for "+p.name+" on "+dateKey+"?")) return;
+    try {
+      const saved = await BACKEND.editAttendance(dateKey,p.id,inAt.trim() || null,outAt.trim() || null,code);
+      setRecords(cur => ({...cur,[p.id]:saved}));
+      setErr("");
+    } catch(e) { setErr(String(e.message || e)); window.alert(String(e.message || e)); }
+  };
   const addActivity = (p, text) => {
     if (attendanceOnly(p)) return;
     const id = uid(),
@@ -1715,6 +1739,7 @@ function HomeView({
     extra: extra.includes(p.id),
     onSignIn: () => signIn(p),
     onSignOut: () => signOut(p),
+    onEditAttendance: () => editAttendance(p),
     onAddActivity: t => addActivity(p, t),
     onRemove: () => removeWorking(p.id)
   })))); })), /*#__PURE__*/React.createElement(InterviewsCard, {
@@ -2490,6 +2515,7 @@ function PersonCard({
   extra,
   onSignIn,
   onSignOut,
+  onEditAttendance,
   onAddActivity,
   onRemove
 }) {
@@ -2606,7 +2632,7 @@ function PersonCard({
       borderColor: "rgba(63,180,172,0.5)",
       color: C.tealDeep
     }
-  }, "+ Add task")), activities.length > 0 && /*#__PURE__*/React.createElement("ul", {
+  }, "+ Add task")), !director && React.createElement("button",{onClick:onEditAttendance,className:"mt-2 w-full rounded-lg border px-3 py-2 text-xs font-bold",style:{borderColor:C.line,color:C.tealDeep}},"Edit attendance"), activities.length > 0 && /*#__PURE__*/React.createElement("ul", {
     className: "mt-3 space-y-1.5"
   }, activities.map(a => /*#__PURE__*/React.createElement("li", {
     key: a.id,
