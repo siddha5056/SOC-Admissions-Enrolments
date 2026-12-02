@@ -978,7 +978,7 @@ const remoteApi = {
   removeWorking(dk,id){ return this.call('removeWorking',{dk,id}); },
   signIn(dk,id,inAt,t){ return this.call('signIn',{dk,id,inAt,t}); },
   signOut(dk,id,outAt){ return this.call('signOut',{dk,id,outAt}); },
-  editAttendance(dk,id,inAt,outAt,code){ return this.call('editAttendance',{dk,id,inAt,outAt,code}); },
+  editAttendance(dk,id,field,value,code){ return this.call('editAttendance',{dk,id,[field]:value,code}); },
   addActivity(dk,id,personId,note,at){ return this.call('addActivity',{dk,id,personId,note,at}); },
   addLeave(dk,id){ return this.call('addLeave',{dk,id}); },
   removeLeave(dk,id){ return this.call('removeLeave',{dk,id}); },
@@ -1430,7 +1430,7 @@ function HomeView({
     });
     guard(BACKEND.signOut(dateKey, p.id, outAt));
   };
-  const editAttendance = async p => {
+  const editAttendance = async (p, field) => {
     const code = window.prompt("Enter manager code to edit attendance");
     if (code === null) return;
     const r = records[p.id] || {};
@@ -1442,13 +1442,11 @@ function HomeView({
       if (m[3]) h = h % 12 + (m[3].toUpperCase() === "PM" ? 12 : 0);
       return String(h).padStart(2,"0")+":"+m[2];
     };
-    const inAt = window.prompt("Sign-in time (24-hour HH:MM, blank to clear)", normalize(r.t || r.inAt));
-    if (inAt === null) return;
-    const outAt = window.prompt("Sign-out time (24-hour HH:MM, blank if not signed out)", normalize(r.outAt));
-    if (outAt === null) return;
-    if (!window.confirm("Save attendance correction for "+p.name+" on "+dateKey+"?")) return;
+    const label = field === "inAt" ? "Sign-in" : "Sign-out";
+    const value = window.prompt(label+" time (24-hour HH:MM, blank to clear)", normalize(field === "inAt" ? r.t || r.inAt : r.outAt));
+    if (value === null) return;
     try {
-      const saved = await BACKEND.editAttendance(dateKey,p.id,inAt.trim() || null,outAt.trim() || null,code);
+      const saved = await BACKEND.editAttendance(dateKey,p.id,field,value.trim() || null,code);
       setRecords(cur => ({...cur,[p.id]:saved}));
       setErr("");
     } catch(e) { setErr(String(e.message || e)); window.alert(String(e.message || e)); }
@@ -1739,7 +1737,7 @@ function HomeView({
     extra: extra.includes(p.id),
     onSignIn: () => signIn(p),
     onSignOut: () => signOut(p),
-    onEditAttendance: () => editAttendance(p),
+    onEditAttendance: field => editAttendance(p,field),
     onAddActivity: t => addActivity(p, t),
     onRemove: () => removeWorking(p.id)
   })))); })), /*#__PURE__*/React.createElement(InterviewsCard, {
@@ -2632,7 +2630,7 @@ function PersonCard({
       borderColor: "rgba(63,180,172,0.5)",
       color: C.tealDeep
     }
-  }, "+ Add task")), !director && React.createElement("button",{onClick:onEditAttendance,className:"mt-2 w-full rounded-lg border px-3 py-2 text-xs font-bold",style:{borderColor:C.line,color:C.tealDeep}},"Edit attendance"), activities.length > 0 && /*#__PURE__*/React.createElement("ul", {
+  }, "+ Add task")), !director && React.createElement("div",{className:"mt-2 flex gap-2"}, ...[["inAt","Edit sign-in"],["outAt","Edit sign-out"]].map(([field,label])=>React.createElement("button",{key:field,onClick:()=>onEditAttendance(field),className:"flex-1 rounded-lg border px-3 py-2 text-xs font-bold",style:{borderColor:C.line,color:C.tealDeep}},label))), activities.length > 0 && /*#__PURE__*/React.createElement("ul", {
     className: "mt-3 space-y-1.5"
   }, activities.map(a => /*#__PURE__*/React.createElement("li", {
     key: a.id,
