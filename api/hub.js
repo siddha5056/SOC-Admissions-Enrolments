@@ -269,12 +269,26 @@ module.exports = async function handler(req, res) {
         if (!process.env.ATTENDANCE_MANAGER_CODE || String(body.code) !== process.env.ATTENDANCE_MANAGER_CODE)
           return res.status(403).json({error:'Invalid manager code'});
         const valid = v => v === null || (typeof v === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v));
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.dk || '') || !body.id || !valid(body.inAt) || !valid(body.outAt) || (body.outAt && (!body.inAt || body.outAt < body.inAt)))
-          return res.status(400).json({error:'Invalid attendance date or times'});
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.dk || '') || !body.id)
+          return res.status(400).json({error:'Invalid attendance date or staff member'});
         const day = getDay(body.dk);
         const existing = day.records[body.id] || {activities:[]};
+        const hasIn = Object.prototype.hasOwnProperty.call(body,'inAt');
+        const hasOut = Object.prototype.hasOwnProperty.call(body,'outAt');
+        const normalize = v => {
+          if (!v) return null;
+          const m = String(v).match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+          if (!m) return null;
+          let h = Number(m[1]);
+          if (m[3]) h = h % 12 + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+          return String(h).padStart(2,'0')+':'+m[2];
+        };
+        const inAt = hasIn ? body.inAt : normalize(existing.t || existing.inAt);
+        const outAt = hasOut ? body.outAt : normalize(existing.outAt);
+        if ((!hasIn && !hasOut) || !valid(inAt) || !valid(outAt) || (outAt && (!inAt || outAt < inAt)))
+          return res.status(400).json({error:'Invalid times: sign-out must be at or after sign-in'});
         const correctedAt = new Date().toISOString();
-        const record = {...existing, inAt:body.inAt, t:body.inAt, outAt:body.outAt, managerCorrected:true, correctedAt,
+        const record = {...existing, ...(hasIn ? {inAt:body.inAt,t:body.inAt} : {}), ...(hasOut ? {outAt:body.outAt} : {}), managerCorrected:true, correctedAt,
           attendanceAudit:[...(existing.attendanceAudit || []), {inAt:existing.inAt || null,outAt:existing.outAt || null,correctedAt}]};
         day.records[body.id] = record;
         result = record;
